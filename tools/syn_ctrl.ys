@@ -1,0 +1,10 @@
+read_verilog -sv tools/ctrl.v
+synth -top opl_ctrl -flatten
+dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01 -cell $_DFF_NN0_ 01 -cell $_DFF_PN0_ 01
+techmap -map tools/ffmap.v
+abc -g AND,NAND,OR,MUX
+opt_merge
+opt_clean -purge
+stat
+write_json tools/ctrl.json
+write_verilog -noattr tools/ctrl_gates.v
