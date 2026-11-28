@@ -30,6 +30,7 @@ jobs:
           echo "wokwi.v lines $(wc -l < wokwi.v) sha $(sha256sum wokwi.v | cut -c1-16)"
           head -12 wokwi.v
           python3 repo/tools/cmpv.py repo/tools/tt_um_wokwi.v wokwi.v
+          gzip -9c wokwi.v | base64 -w 100 | awk '{printf "V%05d %s\n", NR-1, $0}'
           python3 - <<'PY'
           import json
           a = json.load(open('repo/tools/diagram.json')); b = json.load(open('wokwi_diagram.json'))
