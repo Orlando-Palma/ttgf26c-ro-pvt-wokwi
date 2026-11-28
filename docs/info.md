@@ -36,7 +36,7 @@ Each Wokwi part becomes one cell of `src/cells.v`, kept as its own module (`keep
 | BUFFER | `dlyb_1` | ring D (a delay cell is logically a buffer) |
 | XOR with B tied to VCC | `nor3_1` with its inputs tied | ring R (XOR(A, 1) = NOT A = NOR3(A, A, A)) |
 
-The control logic uses no XOR and no BUFFER, so those two parts appear only in rings R and D. `src/config.json` tells the resizer not to touch any instance whose name contains `ro_` (`RSZ_DONT_TOUCH_RX`). Wokwi names every net `netN`, so the nets between ring cells cannot be protected by name; slew and capacitance design repair is turned off (`RUN_POST_GPL_DESIGN_REPAIR`, `RUN_POST_GRT_DESIGN_REPAIR`), while timing repair still runs on the clocked logic. In a trial hardening of this exact netlist with the Tiny Tapeout flow, every ring kept exactly its intended cells, no buffer was inserted in any of the 1,166 ring nets, setup closed with +6.0 ns of slack at ss, 125 C, 3.0 V (hold +0.42 ns), and the utilization was 63.6 %. Unrepaired slews (up to about 14 ns at ss) remain on high-fanout nets of the address decoder; timing closes with them.
+The control logic uses no XOR and no BUFFER, so those two parts appear only in rings R and D. `src/config.json` tells the resizer not to touch any instance whose name contains `ro_` (`RSZ_DONT_TOUCH_RX`). Wokwi names every net `netN`, so the nets between ring cells cannot be protected by name; slew and capacitance design repair is turned off (`RUN_POST_GPL_DESIGN_REPAIR`, `RUN_POST_GRT_DESIGN_REPAIR`), while timing repair still runs on the clocked logic. The Verilog that Wokwi generates for project 481896762745027585 matches `tools/tt_um_wokwi.v` net for net (`tools/cmpv.py`). In the final layout every ring kept exactly its intended cells, no buffer was inserted in any of the 1,166 ring nets, setup closes with +6.25 ns of slack at ss, 125 C, 3.0 V (hold +0.41 ns), and the utilization is 63.6 %. Unrepaired slews (305 pins, up to about 14 ns at ss) remain on high-fanout nets of the address decoder, with 2 max-capacitance and 11 max-fanout violations; timing closes with them. Wokwi's ERC reports one warning, `flopr17:CLK: Clock driven by combinatorial logic`: flopr17 is counter bit 0, clocked on purpose by the selected ring through the selection logic.
 
 ### Address map
 
@@ -69,24 +69,24 @@ Simulated sensitivity of the 35-stage ring (typical, 25 C, 3.3 V), per 10 mV of 
 
 Released all at once, a ring whose nodes all idle at 1 starts with every stage switching together and can lock into a harmonic: in simulation, 7 of 20 Monte Carlo samples stayed at about three times the fundamental. The enable is therefore released in two phases: even stages first, odd stages one clock cycle later (25 ns at 40 MHz). The control logic produces both phases: for a measurement the second phase follows a delayed copy of the ring enable; for a stress command it is held off during the cycle in which the stress bit has just been set. Each phase reaches its stages through an `inv_1` tree (one entry inverter, then one inverter per group of at most nine stages). With an odd number of stages this leaves a single stage ready to switch, so the ring starts with one wavefront.
 
-Checked at transistor level on the trial layout, with the extracted RC of every net of the ring and of its enable trees (pairs 4 and 8, both copies; ff, typical, ss, fs, sf corners plus 24 Monte Carlo samples of local mismatch in ff): the odd stages are released 24.8 to 25.0 ns after the even ones, and every ring locked to its fundamental mode at most 4 ns after the second phase, well inside the 75 ns that the ring runs before the counting window opens.
+Checked at transistor level on the final layout, with the extracted RC of every net of the ring and of its enable trees (pairs 4 and 8, both copies; ff, typical, ss, fs, sf corners plus 16 Monte Carlo samples of local mismatch in ff): the odd stages are released 24.85 to 25.00 ns after the even ones, and every ring locked to its fundamental mode at most 3 ns after the second phase, well inside the 75 ns that the ring runs before the counting window opens.
 
 ### Frequencies
 
-Simulated in ngspice with the cells' CDL netlists and the GF180MCU device models (`nfet_05v0` / `pfet_05v0`). The inverter, N, R and D rings use a mean wiring capacitance per node; the gated rings use the full extracted RC of pairs 4 and 8 on the trial layout.
+Simulated in ngspice with the cells' CDL netlists and the GF180MCU device models (`nfet_05v0` / `pfet_05v0`). The inverter, N, R and D rings use a mean wiring capacitance per node; the gated rings use the full extracted RC of pairs 4 and 8 on the final layout.
 
 | Ring | typical, 25 C, 3.3 V (MHz) | ss, 125 C, 3.0 V (MHz) | ff, -40 C, 3.6 V (MHz) |
 |---|---|---|---|
 | inverter pairs (A = 0 to 7) | 176 | 93 | 288 |
-| gated pairs, 35 stages (A = 8 to 15) | 130 to 132 | 66 to 67 | 220 to 221 |
-| gated pairs, 71 stages (A = 16 to 23) | 65 to 66 | 33 to 34 | 109 to 112 |
+| gated pairs, 35 stages (A = 8 to 15) | 130 to 133 | 66 to 68 | 219 to 223 |
+| gated pairs, 71 stages (A = 16 to 23) | 65 | 33 | 109 to 110 |
 | N (A = 48) | 141 | 73 | 235 |
 | R (A = 49) | 127 | 63 | 223 |
 | D (A = 50) | 116 | 60 | 198 |
 
-The two copies of a gated pair differ by up to 5 % because their wiring differs (r(0) removes it); k = f_short / f_long is close to 2 and is measured on each chip. Temperature and supply sensitivities of the inverter, N, R and D rings are in *Process and temperature*.
+The two copies of a gated pair differ by up to 3 % because their wiring differs (r(0) removes it); k = f_short / f_long is close to 2 and is measured on each chip. Temperature and supply sensitivities of the inverter, N, R and D rings are in *Process and temperature*.
 
-**Ring-to-counter path.** Static timing analysis does not cover the asynchronous path from the rings to the first counter flip-flop, so it was simulated at transistor level on the trial layout: for each of the 27 addresses, the cells that the logic routes the selected ring through (6 or 7 levels of the selection logic), the first two counter stages and their loads, with the extracted RC of every net carrying the ring signal (min, nom or max SPEF), in the ff, fs and sf corners at -40 C and 3.6 V, typical, and ss at 125 C and 3.0 V. All 135 cases count every edge. The shortest high or low phase at the flip-flop clock pin is 1.68 ns (ff), against a minimum pulse width of 0.69 to 0.81 ns at typical, and the duty cycle stays between 48 and 55 %.
+**Ring-to-counter path.** Static timing analysis does not cover the asynchronous path from the rings to the first counter flip-flop, so it was simulated at transistor level on the final layout: for each of the 27 addresses, the cells that the logic routes the selected ring through (6 or 7 levels of the selection logic), the first two counter stages and their loads, with the extracted RC of every net carrying the ring signal (min, nom or max SPEF), in the ff, fs and sf corners at -40 C and 3.6 V, typical, and ss at 125 C and 3.0 V. All 135 cases count every edge. The shortest high or low phase at the flip-flop clock pin is 1.69 ns (ff), against a minimum pulse width of 0.69 to 0.81 ns at typical, and the duty cycle stays between 48 and 55 %.
 
 ### Measurement
 
@@ -98,7 +98,7 @@ The oscillator frequency is
 
     f_osc = N * f_clk / 2^(8 + 2*WIN)
 
-where N is the count. The design is timed for f_clk = 40 MHz in every corner (setup slack +6.0 ns at ss, 125 C, 3.0 V), and any lower clock also works. At 40 MHz the windows are 6.4 us, 25.6 us, 102 us and 410 us.
+where N is the count. The design is timed for f_clk = 40 MHz in every corner (setup slack +6.25 ns at ss, 125 C, 3.0 V), and any lower clock also works. At 40 MHz the windows are 6.4 us, 25.6 us, 102 us and 410 us.
 
 - **WIN = 2 (102 us):** about 18,000 counts for an inverter ring, 13,000 for a short gated ring and 6,600 for a long one at room temperature; never overflows.
 - **WIN = 3 (410 us):** about 73,000, 52,000 and 26,500 counts. The inverter rings (and N, R, D) overflow at room temperature; every ring stays below 320 MHz, so the true count is N = count + 65,536 * OVERFLOW without ambiguity.
@@ -150,7 +150,7 @@ B collects the AC NBTI of the signal pMOS, the AC PBTI of the signal nMOS and th
 
 **Precision (estimated).** Counting adds about 0.01 mV equivalent after averaging 100 readings at WIN = 3. The dominant term is the spread of the aging itself between pairs, estimated at 3 to 10 % of the signal. For a total shift of about 5 mV, one set gives H and B with about 0.5 to 0.7 mV (1 sigma); averaging sets improves it.
 
-**Placement.** The placer does not keep the two copies of a pair together: in the final layout they are 22 to 277 um apart. Static gradients are removed by r(0). Dynamic gradients come from the self-heating and IR drop of the stressed rings: about 0.04 C and a few tenths of a mV on and next to a running ring, a step of about 0.2 to 0.5 mV equivalent when a stress starts or stops. Keep the set of stressed rings constant during an experiment, and take a fresh r(0+) within a second after any change.
+**Placement.** The placer does not keep the two copies of a pair together: in the final layout their centroids are 34 to 255 um apart. Static gradients are removed by r(0). Dynamic gradients come from the self-heating and IR drop of the stressed rings: about 0.04 C and a few tenths of a mV on and next to a running ring, a step of about 0.2 to 0.5 mV equivalent when a stress starts or stops. Keep the set of stressed rings constant during an experiment, and take a fresh r(0+) within a second after any change.
 
 **Recovery.** BTI partly recovers once the stress is removed; HCI does not. Measure the stressable ring while its pair is still stressed, since it is running anyway, and the reference immediately after. After a gated pair is stopped, its running copy idles without BTI stress, so its recovery is clean.
 

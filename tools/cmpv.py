@@ -11,14 +11,16 @@ def parse(path):
     for typ, name, body in re.findall(r'^\s*(\w+_cell)\s+(\w+)\s*\((.*?)\);', t, re.M | re.S):
         for pin, net in re.findall(r'\.(\w+)\s*\(\s*([^()]*?)\s*\)', body):
             ends.append((f'{name}:{pin}', net.replace(' ', ''), typ))
-    for a, b in re.findall(r'^\s*assign\s+(\S+?)\s*=\s*(\S+?)\s*;', t, re.M):
+    for a, b in re.findall(r'^\s*(?:assign|wire)\s+(\S+?)\s*=\s*(\S+?)\s*;', t, re.M):
         u(a.replace(' ', ''), b.replace(' ', ''))
     nets = collections.defaultdict(set); types = {}
     for ep, net, typ in ends:
-        par.setdefault(net, net); nets[f(net)].add(ep); types[ep.split(':')[0]] = typ
+        types[ep.split(':')[0]] = typ
+        if not net: continue
+        par.setdefault(net, net); nets[f(net)].add(ep)
     # tag nets that touch a port or constant
     for k in list(par):
-        if re.match(r"(ui_in|uo_out|uio_\w+|1'b[01]|clk|rst_n|ena)", k):
+        if re.match(r"(ui_in|uo_out|uio_out|uio_oe|1'b[01]|clk|rst_n|ena)", k) or (k.startswith('uio_in') and len(nets[f(k)]) > 0):
             nets[f(k)].add('PORT:' + k)
     return {frozenset(v) for v in nets.values() if len(v) > 1 or any(e.startswith('PORT') for e in v)}, types
 a, ta = parse(sys.argv[1]); b, tb = parse(sys.argv[2])
